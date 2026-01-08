@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>808 Drum Machine</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #1a1a1a;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+            color: #e0e0e0;
+        }
+
+        .machine {
+            background: #2a2a2a;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            max-width: 1000px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            margin: 0 0 10px 0;
+            font-size: 2rem;
+            font-weight: 300;
+            letter-spacing: 2px;
+            color: #f5f5f5;
+        }
+
+        .subtitle {
+            font-size: 0.875rem;
+            color: #888;
+            font-weight: 300;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            justify-content: center;
+            align-items: center;
+        }
+
+        button {
+            background: #3a3a3a;
+            color: #e0e0e0;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 50px;
+            cursor: pointer;
+            font-size: 0.875rem;
+            font-weight: 500;
+            transition: all 0.2s;
+            letter-spacing: 0.5px;
+        }
+
+        button:hover {
+            background: #4a4a4a;
+        }
+
+        button.play {
+            background: #ff6b35;
+            color: white;
+        }
+
+        button.play:hover {
+            background: #ff7f50;
+        }
+
+        button.play.playing {
+            background: #888;
+        }
+
+        .tempo-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .tempo-control label {
+            font-size: 0.875rem;
+            color: #888;
+        }
+
+        input[type="range"] {
+            width: 150px;
+            height: 4px;
+            border-radius: 2px;
+            background: #3a3a3a;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ff6b35;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ff6b35;
+            cursor: pointer;
+            border: none;
+        }
+
+        .tempo-value {
+            font-size: 0.875rem;
+            color: #ff6b35;
+            min-width: 60px;
+            font-weight: 500;
+        }
+
+        .sequencer {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .track {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .track-name {
+            width: 80px;
+            font-size: 0.75rem;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 500;
+        }
+
+        .steps {
+            display: flex;
+            gap: 6px;
+        }
+
+        .step {
+            width: 40px;
+            height: 40px;
+            background: #3a3a3a;
+            border: 2px solid #3a3a3a;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .step:hover {
+            border-color: #555;
+        }
+
+        .step.active {
+            background: #ff6b35;
+            border-color: #ff6b35;
+        }
+
+        .step.playing {
+            border-color: #00d4ff;
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+
+        .step.beat-marker {
+            border-color: #4a4a4a;
+        }
+    </style>
+</head>
+<body>
+    <div class="machine">
+        <div class="header">
+            <h1>TR-808</h1>
+            <div class="subtitle">RHYTHM COMPOSER</div>
+        </div>
+
+        <div class="controls">
+            <button class="play" id="playBtn">PLAY</button>
+            <button id="stopBtn">STOP</button>
+            <button id="clearBtn">CLEAR</button>
+            <div class="tempo-control">
+                <label>TEMPO</label>
+                <input type="range" id="tempoSlider" min="60" max="200" value="120">
+                <span class="tempo-value" id="tempoValue">120 BPM</span>
+            </div>
+        </div>
+
+        <div class="sequencer" id="sequencer"></div>
+    </div>
+
+    <script>
+        // Audio Context
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+        // Drum sounds using Web Audio API
+        const drums = [
+            { name: 'KICK', freq: 150, decay: 0.5 },
+            { name: 'SNARE', freq: 200, decay: 0.2 },
+            { name: 'CLAP', freq: 400, decay: 0.15 },
+            { name: 'HI-HAT', freq: 10000, decay: 0.05 },
+            { name: 'TOM', freq: 180, decay: 0.3 },
+            { name: 'PERC', freq: 800, decay: 0.1 }
+        ];
+
+        const steps = 16;
+        let currentStep = 0;
+        let isPlaying = false;
+        let tempo = 120;
+        let intervalId = null;
+
+        // Sequencer data
+        const sequence = drums.map(() => Array(steps).fill(false));
+
+        // Create UI
+        const sequencer = document.getElementById('sequencer');
+        const playBtn = document.getElementById('playBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const tempoSlider = document.getElementById('tempoSlider');
+        const tempoValue = document.getElementById('tempoValue');
+
+        // Build sequencer grid
+        drums.forEach((drum, trackIndex) => {
+            const track = document.createElement('div');
+            track.className = 'track';
+
+            const trackName = document.createElement('div');
+            trackName.className = 'track-name';
+            trackName.textContent = drum.name;
+            track.appendChild(trackName);
+
+            const stepsContainer = document.createElement('div');
+            stepsContainer.className = 'steps';
+
+            for (let i = 0; i < steps; i++) {
+                const step = document.createElement('div');
+                step.className = 'step';
+                if (i % 4 === 0) step.classList.add('beat-marker');
+
+                step.addEventListener('click', () => {
+                    sequence[trackIndex][i] = !sequence[trackIndex][i];
+                    step.classList.toggle('active');
+                });
+
+                stepsContainer.appendChild(step);
+            }
+
+            track.appendChild(stepsContainer);
+            sequencer.appendChild(track);
+        });
+
+        // Sound synthesis
+        function playSound(drum) {
+            const now = audioContext.currentTime;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            const filter = audioContext.createBiquadFilter();
+
+            if (drum.name === 'KICK') {
+                osc.frequency.setValueAtTime(drum.freq, now);
+                osc.frequency.exponentialRampToValueAtTime(50, now + 0.1);
+                gain.gain.setValueAtTime(1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + drum.decay);
+                osc.type = 'sine';
+            } else if (drum.name === 'SNARE') {
+                const noise = audioContext.createBufferSource();
+                const buffer = audioContext.createBuffer(1, audioContext.sampleRate * 0.2, audioContext.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < data.length; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                noise.buffer = buffer;
+
+                filter.type = 'highpass';
+                filter.frequency.value = 1000;
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.gain.setValueAtTime(0.5, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + drum.decay);
+                noise.start(now);
+                noise.stop(now + drum.decay);
+            } else if (drum.name === 'CLAP') {
+                const noise = audioContext.createBufferSource();
+                const buffer = audioContext.createBuffer(1, audioContext.sampleRate * 0.15, audioContext.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < data.length; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                noise.buffer = buffer;
+
+                filter.type = 'bandpass';
+                filter.frequency.value = 1500;
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.gain.setValueAtTime(0.6, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + drum.decay);
+                noise.start(now);
+                noise.stop(now + drum.decay);
+            } else if (drum.name === 'HI-HAT') {
+                const noise = audioContext.createBufferSource();
+                const buffer = audioContext.createBuffer(1, audioContext.sampleRate * 0.05, audioContext.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < data.length; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                noise.buffer = buffer;
+
+                filter.type = 'highpass';
+                filter.frequency.value = 7000;
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + drum.decay);
+                noise.start(now);
+                noise.stop(now + drum.decay);
+            } else if (drum.name === 'TOM') {
+                osc.frequency.setValueAtTime(drum.freq, now);
+                osc.frequency.exponentialRampToValueAtTime(80, now + 0.1);
+                gain.gain.setValueAtTime(0.8, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + drum.decay);
+                osc.type = 'sine';
+            } else if (drum.name === 'PERC') {
+                osc.frequency.setValueAtTime(drum.freq, now);
+                osc.frequency.exponentialRampToValueAtTime(400, now + 0.05);
+                gain.gain.setValueAtTime(0.5, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + drum.decay);
+                osc.type = 'triangle';
+            }
+
+            if (drum.name !== 'SNARE' && drum.name !== 'CLAP' && drum.name !== 'HI-HAT') {
+                osc.connect(gain);
+                osc.start(now);
+                osc.stop(now + drum.decay);
+            }
+
+            gain.connect(audioContext.destination);
+        }
+
+        // Playback
+        function tick() {
+            const allSteps = document.querySelectorAll('.step');
+
+            // Remove previous playing indicators
+            allSteps.forEach(step => step.classList.remove('playing'));
+
+            // Play sounds and update UI
+            sequence.forEach((track, trackIndex) => {
+                const stepElement = allSteps[trackIndex * steps + currentStep];
+                stepElement.classList.add('playing');
+
+                if (track[currentStep]) {
+                    playSound(drums[trackIndex]);
+                }
+            });
+
+            currentStep = (currentStep + 1) % steps;
+        }
+
+        function play() {
+            if (isPlaying) return;
+            isPlaying = true;
+            playBtn.textContent = 'PLAYING';
+            playBtn.classList.add('playing');
+
+            const interval = (60 / tempo) * 1000 / 4; // 16th notes
+            intervalId = setInterval(tick, interval);
+        }
+
+        function stop() {
+            isPlaying = false;
+            playBtn.textContent = 'PLAY';
+            playBtn.classList.remove('playing');
+
+            if (intervalId) {
+                clearInterval(intervalId);
+            }
+
+            currentStep = 0;
+            document.querySelectorAll('.step').forEach(step => step.classList.remove('playing'));
+        }
+
+        function clear() {
+            sequence.forEach(track => track.fill(false));
+            document.querySelectorAll('.step').forEach(step => step.classList.remove('active'));
+        }
+
+        // Event listeners
+        playBtn.addEventListener('click', () => {
+            if (isPlaying) {
+                stop();
+            } else {
+                play();
+            }
+        });
+
+        stopBtn.addEventListener('click', stop);
+        clearBtn.addEventListener('click', clear);
+
+        tempoSlider.addEventListener('input', (e) => {
+            tempo = parseInt(e.target.value);
+            tempoValue.textContent = `${tempo} BPM`;
+
+            if (isPlaying) {
+                stop();
+                play();
+            }
+        });
+    </script>
+</body>
+</html>
