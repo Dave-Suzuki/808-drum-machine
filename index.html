@@ -217,6 +217,7 @@
             { name: 'SNARE', freq: 200, decay: 0.2 },
             { name: 'CLAP', freq: 400, decay: 0.15 },
             { name: 'HI-HAT', freq: 10000, decay: 0.05 },
+            { name: 'COWBELL', freq: 540, freq2: 800, decay: 0.5 },
             { name: 'TOM', freq: 180, decay: 0.3 },
             { name: 'PERC', freq: 800, decay: 0.1 }
         ];
@@ -335,6 +336,38 @@
                 gain.gain.exponentialRampToValueAtTime(0.01, now + drum.decay);
                 noise.start(now);
                 noise.stop(now + drum.decay);
+            } else if (drum.name === 'COWBELL') {
+                // 808-style cowbell with two square wave oscillators
+                const osc1 = audioContext.createOscillator();
+                const osc2 = audioContext.createOscillator();
+                const gain1 = audioContext.createGain();
+                const gain2 = audioContext.createGain();
+                const bpFilter = audioContext.createBiquadFilter();
+
+                osc1.frequency.value = drum.freq;
+                osc2.frequency.value = drum.freq2;
+                osc1.type = 'square';
+                osc2.type = 'square';
+
+                bpFilter.type = 'bandpass';
+                bpFilter.frequency.value = 800;
+                bpFilter.Q.value = 1;
+
+                osc1.connect(gain1);
+                osc2.connect(gain2);
+                gain1.connect(bpFilter);
+                gain2.connect(bpFilter);
+                bpFilter.connect(gain);
+
+                gain1.gain.setValueAtTime(0.5, now);
+                gain2.gain.setValueAtTime(0.5, now);
+                gain.gain.setValueAtTime(0.7, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + drum.decay);
+
+                osc1.start(now);
+                osc2.start(now);
+                osc1.stop(now + drum.decay);
+                osc2.stop(now + drum.decay);
             } else if (drum.name === 'TOM') {
                 osc.frequency.setValueAtTime(drum.freq, now);
                 osc.frequency.exponentialRampToValueAtTime(80, now + 0.1);
@@ -349,7 +382,7 @@
                 osc.type = 'triangle';
             }
 
-            if (drum.name !== 'SNARE' && drum.name !== 'CLAP' && drum.name !== 'HI-HAT') {
+            if (drum.name !== 'SNARE' && drum.name !== 'CLAP' && drum.name !== 'HI-HAT' && drum.name !== 'COWBELL') {
                 osc.connect(gain);
                 osc.start(now);
                 osc.stop(now + drum.decay);
