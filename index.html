@@ -455,9 +455,11 @@
             tempo = parseInt(e.target.value);
             tempoValue.textContent = `${tempo} BPM`;
 
+            // If playing, restart interval with new tempo without resetting position
             if (isPlaying) {
-                stop();
-                play();
+                clearInterval(intervalId);
+                const interval = (60 / tempo) * 1000 / 4; // 16th notes
+                intervalId = setInterval(tick, interval);
             }
         });
     </script>
